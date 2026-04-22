@@ -177,9 +177,6 @@ def _extract_10k_from_submission(raw: str) -> str:
     text = soup.get_text(separator="\n")
     
     return text
-    text = re.sub(r'\n{3,}', '\n\n', text)
-    
-    return text.strip()
 
 
 def detect_section(text_window: str) -> str:

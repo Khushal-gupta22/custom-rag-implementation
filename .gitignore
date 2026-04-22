@@ -36,6 +36,7 @@ build/
 
 # Env files
 .env
+.env.example
 
 # Personal notes
 DEEP_DIVE.md

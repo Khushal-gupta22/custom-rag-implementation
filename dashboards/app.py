@@ -98,7 +98,7 @@ with st.sidebar:
     selected_year = st.text_input("Fiscal Year (e.g., 2023)", value="")
     
     st.divider()
-    st.caption("Powered by BGE + ChromaDB + Groq")
+    st.caption("Powered by BGE + ChromaDB + Gemini")
     st.caption(f"Model: {config['generation']['model']}")
 
 
@@ -163,9 +163,9 @@ if page == "Search":
                 response = pipeline.query(query, filters=filters)
             except Exception as e:
                 st.error(f"Error: {str(e)}")
-                if "GROQ_API_KEY" in str(e):
-                    st.info("Set your Groq API key in `.env` file. "
-                            "Get a free key at https://console.groq.com")
+                if "GOOGLE_API_KEY" in str(e) or "API key" in str(e).lower():
+                    st.info("Set your Google API key in `.env` file. "
+                            "Get a free key at https://aistudio.google.com/apikey")
                 st.stop()
         
         # ── Classification Badge ──

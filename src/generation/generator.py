@@ -157,15 +157,15 @@ class AnswerGenerator:
     Generates grounded answers using query-type-specific prompts.
     
     Supports multiple LLM backends:
-    - Groq (free tier, Llama 3.1 8B — default)
-    - Google Gemini (free tier)
+    - Google Gemini (free tier — default)
+    - Groq (free tier, Llama 3.1 8B)
     """
     
     def __init__(self, config: dict):
         self.config = config
         gen_config = config.get("generation", {})
-        self.provider = gen_config.get("provider", "groq")
-        self.model = gen_config.get("model", "llama-3.1-8b-instant")
+        self.provider = gen_config.get("provider", "gemini")
+        self.model = gen_config.get("model", "gemini-2.0-flash")
         self.temperatures = gen_config.get("temperature", {})
         self.max_tokens = gen_config.get("max_tokens", 1024)
         self._client = None
@@ -194,14 +194,15 @@ class AnswerGenerator:
         return Groq(api_key=api_key)
     
     def _init_gemini(self):
-        """Initialize Google Gemini client."""
-        import google.generativeai as genai
+        """Initialize Google Gemini client using the new google-genai SDK."""
+        from google import genai
         api_key = os.environ.get("GOOGLE_API_KEY")
         if not api_key:
-            raise ValueError("GOOGLE_API_KEY not set")
-        genai.configure(api_key=api_key)
+            raise ValueError(
+                "GOOGLE_API_KEY not set. Get a free key at https://aistudio.google.com/apikey"
+            )
         logger.info(f"Initializing Gemini client (model: {self.model})")
-        return genai.GenerativeModel(self.model)
+        return genai.Client(api_key=api_key)
     
     def generate(self, query: str, query_type: str,
                  retrieved_chunks: list[dict]) -> GenerationResult:
@@ -269,15 +270,25 @@ class AnswerGenerator:
         return answer, usage
     
     def _call_gemini(self, prompt: str, temperature: float) -> tuple[str, dict]:
-        """Call Google Gemini API."""
-        response = self.client.generate_content(
-            prompt,
-            generation_config={"temperature": temperature, "max_output_tokens": self.max_tokens}
+        """Call Google Gemini API using the new google-genai SDK."""
+        from google.genai import types
+        
+        response = self.client.models.generate_content(
+            model=self.model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=temperature,
+                max_output_tokens=self.max_tokens,
+            )
         )
         
         answer = response.text
-        # Gemini doesn't expose token counts easily
+        # Extract token counts if available
         usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        if hasattr(response, 'usage_metadata') and response.usage_metadata:
+            um = response.usage_metadata
+            usage["prompt_tokens"] = getattr(um, 'prompt_token_count', 0) or 0
+            usage["completion_tokens"] = getattr(um, 'candidates_token_count', 0) or 0
         
         return answer, usage
     
@@ -285,12 +296,13 @@ class AnswerGenerator:
         """
         Estimate cost per query.
         
+        Gemini free tier: $0 (rate-limited)
         Groq free tier: $0 (rate-limited)
         For reference, GPT-4 pricing for comparison:
         - Input: $0.03 / 1K tokens
         - Output: $0.06 / 1K tokens
         """
-        if self.provider == "groq":
+        if self.provider in ("groq", "gemini"):
             return 0.0  # free tier
         
         # GPT-4 equivalent cost for comparison

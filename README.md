@@ -51,7 +51,7 @@ pip install -r requirements.txt
 
 # Set up API key (free)
 cp .env.example .env
-# Edit .env with your Groq API key from https://console.groq.com
+# Edit .env with your Google Gemini API key from https://aistudio.google.com/apikey
 
 # 1. Download & index SEC filings
 python run_ingest.py
@@ -108,7 +108,7 @@ pytest tests/ -v
 | Keyword Search      | BM25 (rank_bm25)         | Catches exact-match queries that semantic embeddings miss. "$394.3 billion" matches BM25 but not cosine similarity on "Apple revenue".                                                                                                                                                                                                        |
 | Hybrid Fusion       | Reciprocal Rank Fusion   | Better than score averaging because semantic and BM25 scores are on incompatible scales. RRF only uses rank positions.                                                                                                                                                                                                                        |
 | Reranker            | ms-marco-MiniLM-L-12-v2  | Cross-encoder jointly attends to query+document, giving 15-20% better ranking vs. bi-encoder alone. This is how Google Search works: fast retrieval → precise reranking.                                                                                                                                                                      |
-| LLM                 | Groq (Llama 3.1 8B)      | Free tier, fast inference, swappable for GPT-4/Claude in production.                                                                                                                                                                                                                                                                          |
+| LLM | Google Gemini (gemini-2.0-flash) | Free tier, fast inference, swappable for GPT-4/Claude/Groq in production. |
 | Hallucination Check | nli-deberta-v3-base      | 3% better than RoBERTa-large-MNLI on NLI benchmarks. Better at long-premise entailment (our chunks are 512 tokens).                                                                                                                                                                                                                           |
 | Classification      | Rule-based + BART-MNLI   | Rules handle 70% of queries with zero latency. Zero-shot catches edge cases without training data. No fine-tuning needed.                                                                                                                                                                                                                     |
 | Chunking            | 512 tokens, 64 overlap   | Token-based (not character) for accurate LLM context control. 512 is the sweet spot: tested 256 (too fragmented) and 1024 (too diluted).                                                                                                                                                                                                      |
