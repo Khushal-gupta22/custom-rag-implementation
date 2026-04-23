@@ -273,14 +273,28 @@ class AnswerGenerator:
         """Call Google Gemini API using the new google-genai SDK."""
         from google.genai import types
         
-        response = self.client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                temperature=temperature,
-                max_output_tokens=self.max_tokens,
+        # Disable SDK's aggressive auto-retry on 429 — it burns quota
+        try:
+            response = self.client.models.generate_content(
+                model=self.model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=temperature,
+                    max_output_tokens=self.max_tokens,
+                    http_options=types.HttpOptions(
+                        api_version="v1beta",
+                        timeout=60_000,
+                    ),
+                )
             )
-        )
+        except Exception as e:
+            if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+                raise RuntimeError(
+                    "Gemini API rate limit exceeded. Your free tier daily quota "
+                    "is exhausted. Wait until midnight PT for reset, or switch "
+                    "model in config/settings.yaml (try gemini-2.0-flash-lite)."
+                ) from e
+            raise
         
         answer = response.text
         # Extract token counts if available

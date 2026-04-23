@@ -104,10 +104,10 @@ reranker:
 
 # LLM generation
 generation:
-  # Google Gemini free tier for generation.
-  # Swappable for GPT-4, Claude, or Groq in production.
-  provider: "gemini"
-  model: "gemini-2.0-flash"
+  # Groq provides free-tier Llama 3.1 8B with fast inference.
+  # Swappable for Gemini, GPT-4, or Claude in production.
+  provider: "groq"
+  model: "llama-3.1-8b-instant"
   # Temperature per query type:
   # - Factoid: 0.0 (deterministic, exact answer)
   # - Analytical: 0.3 (some creativity for synthesis)

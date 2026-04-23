@@ -297,7 +297,7 @@ class TestFeedbackLogger:
                 answer_length=200,
                 hallucination_score=0.1,
                 confidence="HIGH",
-                model="llama-3.1-8b-instant",
+                model="gemini-2.0-flash-lite",
                 cost_estimate=0.0,
             )
             logger_obj.log_interaction(log)

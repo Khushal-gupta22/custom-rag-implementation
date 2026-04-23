@@ -9,11 +9,12 @@ venv/
 env/
 
 # Data files (large, generated)
-data/filings/*.html
-data/filings/*.txt
-data/filings/*.htm
+data/filings/
 data/chroma_db/
 data/bm25_index.pkl
+data/chunks.jsonl
+data/eval/*.csv
+data/eval/*.json
 logs/*.jsonl
 
 # IDE
@@ -36,7 +37,7 @@ build/
 
 # Env files
 .env
-.env.example
+!.env.example
 
 # Personal notes
 DEEP_DIVE.md
