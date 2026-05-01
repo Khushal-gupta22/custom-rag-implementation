@@ -170,16 +170,27 @@ class HallucinationDetector:
         
         # Build all (premise, hypothesis) pairs
         # premise = source chunk, hypothesis = answer sentence
+        # OPTIMIZATION: Truncate source texts to 256 chars to reduce
+        # cross-encoder inference time. NLI doesn't need the full 512-token
+        # chunk — the first few sentences usually contain the key claim.
+        truncated_sources = [s[:512] for s in source_texts]
+        
+        # OPTIMIZATION: Limit to top 3 sources per sentence (by position,
+        # since they're already reranked by relevance)
+        max_sources = min(3, len(truncated_sources))
+        limited_sources = truncated_sources[:max_sources]
+        
         pairs = []
         pair_map = []  # (sentence_idx, source_idx) for each pair
         
         for sent_idx, sentence in enumerate(sentences):
-            for src_idx, source in enumerate(source_texts):
+            for src_idx, source in enumerate(limited_sources):
                 pairs.append([source, sentence])
                 pair_map.append((sent_idx, src_idx))
         
+        logger.info(f"NLI: {len(pairs)} pairs ({len(sentences)} sentences x {max_sources} sources)")
+        
         # Score all pairs with NLI model
-        # DeBERTa NLI outputs: [contradiction, entailment, neutral]
         if pairs:
             scores = self.model.predict(pairs, batch_size=32)
         else:
@@ -198,15 +209,18 @@ class HallucinationDetector:
                 if si != sent_idx:
                     continue
                 
-                # NLI DeBERTa scores: scalar (higher = more entailed)
-                # or 3-class [contradiction, entailment, neutral]
                 score = scores[pair_idx]
                 
-                if hasattr(score, '__len__') and len(score) == 3:
-                    # 3-class output
-                    ent_score = float(score[1])  # entailment
-                    con_score = float(score[0])  # contradiction
-                    neu_score = float(score[2])  # neutral
+                if hasattr(score, '__len__') and len(score) >= 3:
+                    # 3-class logits: [contradiction, entailment, neutral]
+                    # Apply softmax to convert logits to probabilities
+                    import numpy as np
+                    logits = np.array([float(score[0]), float(score[1]), float(score[2])])
+                    exp_logits = np.exp(logits - np.max(logits))  # numerical stability
+                    probs = exp_logits / exp_logits.sum()
+                    con_score = float(probs[0])
+                    ent_score = float(probs[1])
+                    neu_score = float(probs[2])
                 else:
                     # Scalar output (some cross-encoder configs)
                     ent_score = float(score) if float(score) > 0 else 0.0

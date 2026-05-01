@@ -129,8 +129,10 @@ hallucination:
   # - Smaller and faster than RoBERTa-large
   # - Better at long-premise entailment (our chunks are 512 tokens)
   model_name: "cross-encoder/nli-deberta-v3-base"
-  # Sentences with entailment score below this are flagged
-  entailment_threshold: 0.5
+  # Sentences with entailment probability below this are flagged.
+  # After softmax, 0.33 = uniform distribution (random), so
+  # anything above 0.35 shows meaningful entailment signal.
+  entailment_threshold: 0.35
   # Overall confidence thresholds
   confidence:
     high: 0.85     # 85%+ sentences entailed

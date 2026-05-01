@@ -157,15 +157,16 @@ class AnswerGenerator:
     Generates grounded answers using query-type-specific prompts.
     
     Supports multiple LLM backends:
-    - Google Gemini (free tier — default)
     - Groq (free tier, Llama 3.1 8B)
+    - Google Gemini (free tier)
+    - OpenAI (GPT-4o / GPT-4o-mini — best quality, paid)
     """
     
     def __init__(self, config: dict):
         self.config = config
         gen_config = config.get("generation", {})
-        self.provider = gen_config.get("provider", "gemini")
-        self.model = gen_config.get("model", "gemini-2.0-flash")
+        self.provider = gen_config.get("provider", "groq")
+        self.model = gen_config.get("model", "llama-3.1-8b-instant")
         self.temperatures = gen_config.get("temperature", {})
         self.max_tokens = gen_config.get("max_tokens", 1024)
         self._client = None
@@ -178,6 +179,10 @@ class AnswerGenerator:
                 self._client = self._init_groq()
             elif self.provider == "gemini":
                 self._client = self._init_gemini()
+            elif self.provider == "openai":
+                self._client = self._init_openai()
+            elif self.provider == "anthropic":
+                self._client = self._init_anthropic()
             else:
                 raise ValueError(f"Unknown LLM provider: {self.provider}")
         return self._client
@@ -192,6 +197,28 @@ class AnswerGenerator:
             )
         logger.info(f"Initializing Groq client (model: {self.model})")
         return Groq(api_key=api_key)
+    
+    def _init_openai(self):
+        """Initialize OpenAI client."""
+        from openai import OpenAI
+        api_key = os.environ.get("OPENAI_API_KEY")
+        if not api_key:
+            raise ValueError(
+                "OPENAI_API_KEY not set. Get a key at https://platform.openai.com/api-keys"
+            )
+        logger.info(f"Initializing OpenAI client (model: {self.model})")
+        return OpenAI(api_key=api_key)
+    
+    def _init_anthropic(self):
+        """Initialize Anthropic Claude client."""
+        import anthropic
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if not api_key:
+            raise ValueError(
+                "ANTHROPIC_API_KEY not set. Get a key at https://console.anthropic.com/settings/keys"
+            )
+        logger.info(f"Initializing Anthropic client (model: {self.model})")
+        return anthropic.Anthropic(api_key=api_key)
     
     def _init_gemini(self):
         """Initialize Google Gemini client using the new google-genai SDK."""
@@ -233,6 +260,10 @@ class AnswerGenerator:
         # Call LLM
         if self.provider == "groq":
             answer, usage = self._call_groq(prompt, temperature)
+        elif self.provider == "openai":
+            answer, usage = self._call_openai(prompt, temperature)
+        elif self.provider == "anthropic":
+            answer, usage = self._call_anthropic(prompt, temperature)
         elif self.provider == "gemini":
             answer, usage = self._call_gemini(prompt, temperature)
         else:
@@ -265,6 +296,40 @@ class AnswerGenerator:
         usage = {
             "prompt_tokens": response.usage.prompt_tokens,
             "completion_tokens": response.usage.completion_tokens,
+        }
+        
+        return answer, usage
+    
+    def _call_openai(self, prompt: str, temperature: float) -> tuple[str, dict]:
+        """Call OpenAI API (GPT-4o, GPT-4o-mini, etc.)."""
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=[{"role": "user", "content": prompt}],
+            temperature=temperature,
+            max_tokens=self.max_tokens,
+        )
+        
+        answer = response.choices[0].message.content
+        usage = {
+            "prompt_tokens": response.usage.prompt_tokens,
+            "completion_tokens": response.usage.completion_tokens,
+        }
+        
+        return answer, usage
+    
+    def _call_anthropic(self, prompt: str, temperature: float) -> tuple[str, dict]:
+        """Call Anthropic Claude API."""
+        response = self.client.messages.create(
+            model=self.model,
+            max_tokens=self.max_tokens,
+            temperature=temperature,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        
+        answer = response.content[0].text
+        usage = {
+            "prompt_tokens": response.usage.input_tokens,
+            "completion_tokens": response.usage.output_tokens,
         }
         
         return answer, usage
@@ -318,6 +383,29 @@ class AnswerGenerator:
         """
         if self.provider in ("groq", "gemini"):
             return 0.0  # free tier
+        
+        # OpenAI pricing (GPT-4o as of 2024)
+        if self.provider == "openai":
+            if "gpt-4o-mini" in self.model:
+                prompt_cost = usage.get("prompt_tokens", 0) / 1_000_000 * 0.15
+                completion_cost = usage.get("completion_tokens", 0) / 1_000_000 * 0.60
+            else:  # gpt-4o
+                prompt_cost = usage.get("prompt_tokens", 0) / 1_000_000 * 2.50
+                completion_cost = usage.get("completion_tokens", 0) / 1_000_000 * 10.00
+            return prompt_cost + completion_cost
+        
+        # Anthropic pricing (Claude 3.5/4)
+        if self.provider == "anthropic":
+            if "haiku" in self.model:
+                prompt_cost = usage.get("prompt_tokens", 0) / 1_000_000 * 0.25
+                completion_cost = usage.get("completion_tokens", 0) / 1_000_000 * 1.25
+            elif "sonnet" in self.model:
+                prompt_cost = usage.get("prompt_tokens", 0) / 1_000_000 * 3.00
+                completion_cost = usage.get("completion_tokens", 0) / 1_000_000 * 15.00
+            else:  # opus
+                prompt_cost = usage.get("prompt_tokens", 0) / 1_000_000 * 15.00
+                completion_cost = usage.get("completion_tokens", 0) / 1_000_000 * 75.00
+            return prompt_cost + completion_cost
         
         # GPT-4 equivalent cost for comparison
         prompt_cost = usage.get("prompt_tokens", 0) / 1000 * 0.03

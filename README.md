@@ -2,7 +2,7 @@
 
 An enterprise search system that classifies user queries into 4 types, routes each through a specialized retrieval pipeline, generates cited answers from SEC 10-K filings, and verifies every response for hallucinations using NLI.
 
-Built with BGE embeddings, ChromaDB, cross-encoder reranking, Google Gemini, and DeBERTa NLI.
+Built with BGE embeddings, ChromaDB, cross-encoder reranking, Groq (Llama 3.1), and DeBERTa NLI.
 
 ## What Makes This Different
 
@@ -59,7 +59,7 @@ pip install -r requirements.txt
 
 # Set up API key (free)
 cp .env.example .env
-# Edit .env with your Google Gemini API key from https://aistudio.google.com/apikey
+# Edit .env with your Groq API key from https://console.groq.com
 
 # 1. Download & index SEC filings (~15 min first time)
 python run_ingest.py
@@ -132,7 +132,7 @@ Results saved to `data/eval/eval_results.csv` and `data/eval/eval_summary.json`.
 │   │   ├── reranker.py              # Cross-encoder reranking
 │   │   └── pipeline.py              # 4 query-type retrieval strategies
 │   ├── generation/
-│   │   ├── generator.py             # Per-type prompts, Gemini LLM, citations
+│   │   ├── generator.py             # Per-type prompts, Groq/Gemini LLM, citations
 │   │   └── hallucination.py         # NLI entailment checker (DeBERTa)
 │   └── evaluation/
 │       ├── eval_dataset.py          # 50-question eval set with ground truth
@@ -162,7 +162,7 @@ Results saved to `data/eval/eval_results.csv` and `data/eval/eval_summary.json`.
 | Keyword Search | BM25 (rank_bm25) | Catches exact-match queries that semantic embeddings miss. "$394.3 billion" matches BM25 directly but won't match cosine similarity on "Apple revenue". |
 | Hybrid Fusion | Reciprocal Rank Fusion | Better than score averaging because semantic and BM25 scores are on incompatible scales (cosine similarity vs BM25 TF-IDF). RRF only uses rank positions: `score(d) = Σ 1/(k + rank_i(d))`. |
 | Reranker | ms-marco-MiniLM-L-12-v2 | Cross-encoder jointly attends to query+document (unlike bi-encoders which encode separately), giving 15-20% better ranking. This is how production search engines work: fast retrieval → precise reranking. |
-| LLM | Google Gemini (free tier) | Free, fast inference, supports structured output. Swappable for GPT-4 or Claude in production — the generator supports multiple providers. |
+| LLM | Groq (Llama 3.1 8B, free tier) | Free, fast inference (~200ms TTFT). Supports Gemini/GPT-4/Claude as drop-in alternatives — the generator abstracts the provider. Groq chosen over Gemini due to more generous rate limits (14,400 req/day vs Gemini's 1,500). |
 | Hallucination | nli-deberta-v3-base | 3% better than RoBERTa-large-MNLI on NLI benchmarks. Better at long-premise entailment (our chunks are 512 tokens). |
 | Classification | Rule-based + BART-MNLI zero-shot | Rules handle ~70% of queries with zero latency and zero cost. Zero-shot catches edge cases without fine-tuning data. |
 | Chunking | 512 tokens, 64 overlap (tiktoken) | Token-based, not character-based, for accurate LLM context control. 512 is the sweet spot: 256 splits mid-sentence in tables, 1024 dilutes retrieval with irrelevant content. |
